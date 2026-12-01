@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shortest Pathfinder PR3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Nunito+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* VOICE  school project deck, presented live: friendly, confident, a bit playful
+   IDEA   the deck is dressed in our own app: same warm grey ground, slate walls, blue tools, green Find Path
+   PICTURE the 16x16 maze, everywhere: intro film, live app clone, step-by-step boards, outro
+   COLOUR app ground #f5f3ee, slate #3e4254 for title/intro/outro, blue #4f6ee6, green #2ea064, cheese #facc15
+   TYPE   Outfit (headings) + Nunito Sans (text), Segoe UI inside the app clone like pygame
+   LAYOUT one slide per screen, Back/Next bar at the bottom; boards left, explanation right; phone stacks */
+:root{
+  color-scheme:light;
+  --bg:#f5f3ee; --surface:#ffffff; --line:#dedbd3; --ink:#282c38; --muted:#6b7080;
+  --wall:#3e4254; --deep:#2b2e3b; --deep2:#353949;
+  --blue:#4f6ee6; --green:#2ea064; --vis:#afd4f2; --seen:#dfe9f5; --path:#5cc084;
+  --cheese:#facc15; --cheese-edge:#d6a608; --mouse:#808696; --trail:#fde68a; --now:#e8590c; --bad:#c92a2a;
+  --display:"Outfit","Segoe UI",system-ui,sans-serif;
+  --body:"Nunito Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{overflow:hidden}
+.deck{overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 var(--body);overflow-x:clip}
+button{font-family:inherit}
+code,.mono{font-family:var(--mono);font-size:.88em}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.02em;line-height:1.05}
+h1{font-weight:800;font-size:clamp(2.6rem,min(7vw,10vh),5.4rem)}
+h2{font-weight:700;font-size:clamp(1.8rem,min(3.6vw,6vh),2.8rem)}
+h3{font-weight:700;font-size:1.35rem}
+p{margin:0}
+
+/* deck */
+.deck{height:100%;padding:18px max(4vw,16px,env(safe-area-inset-right,0px)) 76px max(4vw,16px,env(safe-area-inset-left,0px));max-width:1260px;margin:0 auto}
+.slide{min-height:calc(100vh - 94px);display:flex;flex-direction:column;gap:16px}
+.slide[data-id=team],.slide[data-id=new]{justify-content:center;padding-bottom:6vh}
+.slide.dark{position:fixed;inset:0 0 60px 0;max-width:none;background:var(--deep);color:#eef0f6;padding:24px max(5vw,16px);justify-content:center;z-index:1;overflow:auto}
+.slide.dark h1,.slide.dark h2{color:#fff}
+.sub{color:var(--muted);font-size:1.05rem;max-width:62ch}
+.dark .sub{color:#b7bccb}
+.slide:not([hidden])>*{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+.slide:not([hidden])>*:nth-child(2){animation-delay:.07s}
+.slide:not([hidden])>*:nth-child(3){animation-delay:.14s}
+.slide:not([hidden])>*:nth-child(4){animation-delay:.21s}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.squiggle{display:block;width:120px;height:12px;margin-top:6px}
+.squiggle path{stroke:var(--cheese);stroke-width:4;fill:none;stroke-linecap:round;stroke-dasharray:140;stroke-dashoffset:140;animation:draw .9s .25s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+.grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(40,44,56,.08)}
+.card ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+
+/* title slide */
+.titlegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;max-width:1200px;margin:0 auto;width:100%}
+@media (max-width:860px){.titlegrid{grid-template-columns:1fr}}
+.show{width:100%;aspect-ratio:1/1;max-height:calc(100vh - 160px);display:block}
+.tag{display:inline-flex;gap:8px;align-items:center;background:var(--deep2);color:#dfe3ee;border-radius:999px;padding:6px 14px;font-weight:700;font-size:.95rem;align-self:flex-start}
+.tag i{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(46,160,100,.25)}
+.titletext{display:flex;flex-direction:column;gap:18px}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap}
+.btn{font:700 15px var(--body);padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:transform .12s,background .15s,border-color .15s}
+.btn:hover{border-color:var(--blue)}
+.btn:active{transform:scale(.97)}
+.btn.go{background:var(--green);border-color:var(--green);color:#fff}
+.btn.ghost{background:transparent;color:#dfe3ee;border-color:#5a5f74}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.navbtn:focus-visible,.dot:focus-visible,.file:focus-visible,.test:focus-visible{outline:3px solid var(--now);outline-offset:2px}
+
+/* team */
+.team{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.team{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.member{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 16px;display:flex;flex-direction:column;gap:6px;transition:transform .2s}
+.member:hover{transform:translateY(-4px) rotate(-1deg)}
+.member b{font:700 1.3rem var(--display)}
+.member span{color:var(--muted);font-size:.95rem}
+.member .avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:800 18px var(--display);color:#fff}
+
+/* what's new */
+.newgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.newgrid{grid-template-columns:1fr}}
+.newgrid .card{flex-direction:row;gap:14px;align-items:flex-start}
+.ico{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center}
+.was{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--bad);font-size:.95rem}
+
+/* app clone */
+.appwrap{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;align-items:start}
+@media (max-width:980px){.appwrap{grid-template-columns:1fr}}
+.window{background:#fff;border-radius:10px;box-shadow:0 1px 0 rgba(0,0,0,.04),0 12px 30px rgba(40,44,56,.14);overflow:hidden;width:100%;max-width:calc((100vh - 200px) * 900 / 700);margin:0 auto}
+.titlebar{display:flex;align-items:center;gap:8px;height:32px;padding-left:10px;font:12px "Segoe UI",var(--body);color:#222;background:#fff;border-bottom:1px solid #eee;user-select:none;white-space:nowrap;overflow:hidden}
+.titlebar .pyico{flex:none;width:16px;height:16px;border-radius:3px;background:linear-gradient(135deg,#3772a4 50%,#ffd43b 50%)}
+.titlebar .ctl{margin-left:auto;display:flex}
+.titlebar .ctl span{width:44px;height:32px;display:grid;place-items:center;color:#333;font-size:14px}
+#app{display:block;width:100%;aspect-ratio:900/700;touch-action:none;cursor:default}
+.howto{display:flex;flex-direction:column;gap:10px}
+.howto ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.note{font-size:.9rem;color:var(--muted)}
+.hand{font:700 1.05rem var(--display);color:var(--blue);display:flex;gap:8px;align-items:center}
+.hand svg{flex:none}
+
+/* boards for the step-by-step slides */
+.boardwrap{display:flex;flex-direction:column;gap:12px;min-width:0}
+.board{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;width:100%;max-width:min(520px,calc(100vh - 260px));aspect-ratio:1/1;margin:0 auto;background:var(--line);padding:3px;border-radius:8px}
+.c{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;transition:background .18s}
+.slide:not([hidden]) .board .c{animation:pop .35s both;animation-delay:calc(var(--i) * 12ms)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.c.w{background:var(--wall)}
+.c.seen{background:var(--seen)}
+.c.q,.c.vis{background:var(--vis)}
+.c.trail{background:var(--trail)}
+.c.p{background:var(--path)}
+.c.cur{box-shadow:inset 0 0 0 2px var(--now)}
+.rat,.cheese{display:block;width:92%;height:92%;background:center/contain no-repeat;transition:transform .15s}
+.rat{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><circle cx='18' cy='18' r='13' fill='%23808696'/><circle cx='23' cy='15' r='2' fill='%2314141a'/></svg>")}
+.cheese{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><path d='M5 28 L31 28 L31 11 L5 19 Z' fill='%23facc15' stroke='%23d6a608' stroke-width='2' stroke-linejoin='round'/></svg>")}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.idea{font-size:1.08rem}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:4px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;padding:6px 8px;border-radius:10px;border:1px solid transparent;transition:background .2s,border-color .2s}
+.steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--bg);color:var(--muted);font:800 14px var(--body);display:grid;place-items:center;transition:background .2s,color .2s}
+.steps li.on{background:#eef2ff;border-color:#c9d3fa}
+.steps li.on::before{background:var(--blue);color:#fff}
+.now{background:var(--bg);border-radius:10px;padding:10px 12px;min-height:3.2em}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border-radius:4px;display:inline-block;border:1px solid var(--line)}
+
+/* compare */
+.bars{display:flex;flex-direction:column;gap:10px}
+.brow{display:grid;grid-template-columns:92px minmax(0,1fr) 42px;gap:10px;align-items:center}
+.track{height:24px;background:var(--bg);border-radius:6px;overflow:hidden}
+.fill{height:100%;border-radius:6px;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.num{font:700 15px var(--mono);text-align:right}
+.label{font-weight:800;font-size:.95rem;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+.cmp{width:100%;border-collapse:collapse;font-size:.98rem}
+.cmp th,.cmp td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.cmp th{font-weight:800;color:var(--muted)}
+.cmp td:first-child{font-weight:700}
+.yes{color:var(--green);font-weight:800}.nope{color:var(--bad);font-weight:800}
+
+/* files */
+.flow{display:flex;flex-direction:column;gap:4px}
+.row2,.row3{display:grid;gap:8px}
+.row2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.row3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.file{text-align:left;font:600 14px var(--body);padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;transition:border-color .15s,transform .15s}
+.file:hover{transform:translateY(-1px)}
+.file b{font:700 15px var(--mono);overflow-wrap:anywhere}
+.file small{color:var(--muted)}
+.file.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.arrow{text-align:center;color:var(--muted);line-height:1}
+
+/* tests */
+.tests{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:640px){.tests{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.test{text-align:left;font:600 13px var(--body);padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.test .t{font:700 1rem var(--display)}
+.test .k{font-size:12px;color:var(--muted)}
+.test.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+#t-board{max-width:min(440px,calc(100vh - 400px))}
+.ea{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:baseline}
+.pass{font:800 13px var(--body);color:#fff;background:var(--green);padding:4px 12px;border-radius:999px;align-self:flex-start;display:inline-block;animation:stamp .4s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes stamp{from{transform:scale(1.8) rotate(-8deg);opacity:0}}
+
+/* fixes */
+.fixes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.fixes{grid-template-columns:1fr}}
+.fix b{display:block}
+.fix .sol{color:var(--green);font-weight:700}
+
+/* intro + outro */
+#intro{position:fixed;inset:0;z-index:20;background:var(--deep);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;transition:opacity .6s,visibility .6s}
+#intro.gone{opacity:0;visibility:hidden}
+#intro canvas{width:min(58vh,82vw);height:min(58vh,82vw)}
+#intro .it{text-align:center;display:flex;flex-direction:column;gap:6px;opacity:0;transform:translateY(14px)}
+#intro.titled .it{opacity:1;transform:none;transition:opacity .7s,transform .7s cubic-bezier(.2,.8,.2,1)}
+#intro .it h1{color:#fff}
+#intro .it p{color:#b7bccb}
+#skip{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))}
+#enter{opacity:0;pointer-events:none;transition:opacity .5s}
+#intro.titled #enter{opacity:1;pointer-events:auto;transition-delay:.6s}
+.thanks{display:flex;flex-direction:column;gap:14px}
+.thanks h1{opacity:0;transform:scale(.8)}
+.thanks.on h1{opacity:1;transform:none;transition:opacity .5s,transform .6s cubic-bezier(.2,1.5,.4,1)}
+
+/* nav */
+.nav{position:fixed;left:0;right:0;bottom:0;height:60px;z-index:5;background:var(--surface);border-top:1px solid var(--line);
+  padding:0 max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:12px;justify-content:space-between}
+.dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;flex:1}
+.dot{width:10px;height:10px;border-radius:50%;border:0;background:var(--line);padding:0;cursor:pointer;transition:width .25s,background .25s}
+.dot.on{background:var(--blue);width:26px;border-radius:6px}
+.navbtn{font:700 15px var(--body);padding:9px 18px;border-radius:10px;border:1px solid var(--blue);background:var(--blue);color:#fff;cursor:pointer}
+.navbtn.ghost{background:transparent;color:var(--blue)}
+.navbtn:disabled{opacity:.35;cursor:default}
+.count{font:600 13px var(--mono);color:var(--muted);white-space:nowrap}
+@media (max-width:560px){.count{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="intro" role="dialog" aria-label="Intro">
+  <button class="btn ghost" id="skip">Skip intro</button>
+  <canvas id="introCanvas" aria-hidden="true"></canvas>
+  <div class="it">
+    <h1>Shortest Pathfinder</h1>
+    <p>Mouse and Cheese. Group 1, APPDAET Progress Report 3</p>
+  </div>
+  <button class="btn go" id="enter">Start presentation</button>
+</div>
+
+<main class="deck" id="deck">
+
+<section class="slide dark" data-id="start">
+  <div class="titlegrid">
+    <div class="titletext">
+      <span class="tag"><i></i>Progress Report 3</span>
+      <h1>Shortest Pathfinder</h1>
+      <p class="sub" style="font-size:1.25rem">A maze app where a mouse finds its way to the cheese, using BFS, Wall Crawl and Dijkstra.</p>
+      <div class="btnrow"><button class="btn ghost" id="replay-intro">Replay intro</button></div>
+    </div>
+    <canvas class="show" id="titleCanvas" aria-label="Our maze, with the mouse running the shortest path to the cheese"></canvas>
+  </div>
+</section>
+
+<section class="slide" data-id="team" hidden>
+  <div><h2>The team</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="team" id="team"></div>
+</section>
+
+<section class="slide" data-id="new" hidden>
+  <div><h2>What changed since PR2</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="newgrid">
+    <div class="card"><div class="ico" style="background:#eef2ff"><svg width="26" height="26" viewBox="0 0 26 26"><rect x="2" y="4" width="22" height="18" rx="3" fill="none" stroke="#4f6ee6" stroke-width="2.4"/><path d="M2 9h22" stroke="#4f6ee6" stroke-width="2.4"/></svg></div><div><h3>It's a real app now</h3><p class="was">Terminal printout only</p><p>A window with a clickable maze, buttons and a status bar, made with pygame.</p></div></div>
+    <div class="card"><div class="ico" style="background:#e8f6ee"><svg width="26" height="26" viewBox="0 0 26 26"><rect x="3" y="3" width="8" height="8" rx="2" fill="#3e4254"/><rect x="15" y="15" width="8" height="8" rx="2" fill="#3e4254"/><rect x="15" y="3" width="8" height="8" rx="2" fill="none" stroke="#2ea064" stroke-width="2.4"/></svg></div><div><h3>You build the maze</h3><p class="was">Edit LAYOUT in the code</p><p>Draw or erase walls, move the mouse and cheese, randomize or clear walls.</p></div></div>
+    <div class="card"><div class="ico" style="background:#fef6d8"><svg width="26" height="26" viewBox="0 0 26 26"><circle cx="6" cy="13" r="3.5" fill="#d6a608"/><circle cx="13" cy="13" r="3.5" fill="#d6a608"/><circle cx="20" cy="13" r="3.5" fill="#d6a608"/></svg></div><div><h3>Three algorithms</h3><p class="was">BFS and Wall Crawl</p><p>BFS, Wall Crawl and the new Dijkstra. One button switches between them.</p></div></div>
+    <div class="card"><div class="ico" style="background:#fdeee6"><svg width="26" height="26" viewBox="0 0 26 26"><path d="M4 20 C 9 4, 17 22, 22 6" fill="none" stroke="#e8590c" stroke-width="2.6" stroke-linecap="round"/></svg></div><div><h3>You watch it search</h3><p class="was">Only the final answer</p><p>The search spreads out in blue, then the mouse walks the green path.</p></div></div>
+  </div>
+</section>
+
+<section class="slide" data-id="app" hidden>
+  <div class="head"><div><h2>Live demo</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div></div>
+  <div class="appwrap">
+    <div class="window">
+      <div class="titlebar"><span class="pyico"></span>Shortest Pathfinder: Mouse and cheese<span class="ctl"><span>&#8211;</span><span>&#9633;</span><span>&#10005;</span></span></div>
+      <canvas id="app" aria-label="Our pygame app: click the grid to use a tool, click the buttons on the right"></canvas>
+    </div>
+    <div class="card howto">
+      <p class="hand"><svg width="34" height="22" viewBox="0 0 34 22"><path d="M32 4 C 20 2, 10 6, 4 16" fill="none" stroke="#4f6ee6" stroke-width="2.4" stroke-linecap="round"/><path d="M2 10 L4 17 L11 15" fill="none" stroke="#4f6ee6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Try it, it works</p>
+      <ol>
+        <li>Pick a tool, then click or drag on the grid.</li>
+        <li>Click <b>Algorithm</b> to switch: BFS, Wall Crawl, Dijkstra.</li>
+        <li>Click <b>Find Path</b>.</li>
+      </ol>
+      <p class="note">This is our pygame window rebuilt for the web: same layout, colors, buttons, messages and animation speed.</p>
+      <button class="btn" id="app-demo">Load demo maze again</button>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="problem" hidden>
+  <div><h2>The problem</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="boardwrap"><div class="board" id="plain"></div></div>
+    <div class="card">
+      <p class="idea">Get the mouse to the cheese in a <b>16 x 16</b> maze.</p>
+      <ul>
+        <li>Squares are <b>(row, column)</b>. (0,0) is the top left.</li>
+        <li>The mouse moves up, down, left or right.</li>
+        <li>It can't walk through walls.</li>
+        <li>Every move costs 1.</li>
+      </ul>
+      <div class="legend"><span><i class="sw" style="background:var(--wall)"></i>wall</span><span><i class="sw" style="background:var(--vis)"></i>explored</span><span><i class="sw" style="background:var(--path)"></i>path</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="bfs" hidden>
+  <div><h2>BFS (Breadth-First Search)</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="boardwrap">
+      <div class="board" id="b-board"></div>
+      <div class="controls"><button class="btn go" id="b-play">Play</button><button class="btn" id="b-step">One step</button><button class="btn" id="b-restart">Restart</button></div>
+    </div>
+    <div class="card">
+      <p class="idea">Like a ripple in water. It checks the closest squares first, then moves outward, so the first time it reaches the cheese is the shortest way.</p>
+      <ol class="steps" id="b-steps">
+        <li><span>Start at the mouse.</span></li>
+        <li><span>Check the squares next to it.</span></li>
+        <li><span>Put new squares in a waiting line (the <b>queue</b>).</span></li>
+        <li><span>Repeat until it reaches the cheese, then trace the path back.</span></li>
+      </ol>
+      <div class="now" id="b-say" aria-live="polite"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--vis)"></i>in the queue</span><span><i class="sw" style="background:var(--seen)"></i>checked</span><span><i class="sw" style="background:var(--path)"></i>shortest path</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="wallcrawl" hidden>
+  <div><h2>Wall Crawl</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="boardwrap">
+      <div class="board" id="w-board"></div>
+      <div class="controls"><button class="btn go" id="w-play">Play</button><button class="btn" id="w-step">One step</button><button class="btn" id="w-restart">Restart</button><button class="btn" id="w-maze" aria-pressed="false">Show the loop</button></div>
+    </div>
+    <div class="card">
+      <p class="idea">The mouse keeps its right hand on the wall and follows it, like you would in a dark room.</p>
+      <ol class="steps" id="w-steps">
+        <li><span>Start facing right.</span></li>
+        <li><span>Try: <b>right, straight, left, turn back</b>.</span></li>
+        <li><span>Move to the first open one.</span></li>
+        <li><span>Stop at the cheese, or when it's back on the same square facing the same way (a loop).</span></li>
+      </ol>
+      <div class="now" id="w-say" aria-live="polite"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--trail)"></i>where it walked</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="dijkstra" hidden>
+  <div><h2>Dijkstra's algorithm</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="boardwrap">
+      <div class="board" id="k-board"></div>
+      <div class="controls"><button class="btn go" id="k-play">Play</button><button class="btn" id="k-step">One step</button><button class="btn" id="k-restart">Restart</button></div>
+    </div>
+    <div class="card">
+      <p class="idea">It always takes the square with the <b>lowest total cost</b> so far, using a priority queue (<code>heapq</code>).</p>
+      <ol class="steps" id="k-steps">
+        <li><span>Start at the mouse with cost 0.</span></li>
+        <li><span>Take the cheapest square out of the priority queue.</span></li>
+        <li><span>For each open neighbor: if cost + 1 is cheaper, save it and remember where it came from.</span></li>
+        <li><span>Stop at the cheese and trace the path back.</span></li>
+      </ol>
+      <div class="now" id="k-say" aria-live="polite"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--vis)"></i>in the priority queue</span><span><i class="sw" style="background:var(--seen)"></i>cost is final</span><span><i class="sw" style="background:var(--path)"></i>cheapest path</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="compare" hidden>
+  <div><h2>BFS and Dijkstra tie, Wall Crawl walks 12 extra moves</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="card">
+      <p class="label">Moves to the cheese on our demo maze</p>
+      <div class="bars" id="c-moves"></div>
+      <p class="label" style="margin-top:8px">Squares explored</p>
+      <div class="bars" id="c-expl"></div>
+    </div>
+    <div class="card tablewrap">
+      <table class="cmp">
+        <thead><tr><th></th><th>BFS</th><th>Wall Crawl</th><th>Dijkstra</th></tr></thead>
+        <tbody>
+          <tr><td>Shortest path?</td><td class="yes">Yes</td><td class="nope">No</td><td class="yes">Yes</td></tr>
+          <tr><td>Uses</td><td>queue</td><td>right-hand rule</td><td>priority queue</td></tr>
+          <tr><td>Knows "unreachable"?</td><td class="yes">Yes</td><td>stops on a loop</td><td class="yes">Yes</td></tr>
+          <tr><td>Best for</td><td>every move costs the same</td><td>simple mazes, low memory</td><td>moves with different costs</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Every move costs 1 in our maze, so Dijkstra finds the same length as BFS.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="code" hidden>
+  <div><h2>How our code is split up</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="flow">
+        <button class="file" data-f="0"><b>gui.py</b><small>the app window, buttons and animation</small></button>
+        <div class="arrow">&#8595;</div>
+        <button class="file" data-f="1"><b>maze.py</b><small>builds and edits the grid</small></button>
+        <div class="arrow">&#8595;</div>
+        <button class="file" data-f="2"><b>controller.py</b><small>checks the maze, picks the algorithm</small></button>
+        <div class="arrow">&#8595;</div>
+        <div class="row3">
+          <button class="file" data-f="3"><b>pathfinder.py</b><small>BFS</small></button>
+          <button class="file" data-f="4"><b>wall_crawl.py</b><small>Wall Crawl</small></button>
+          <button class="file" data-f="5"><b>dijkstra.py</b><small>Dijkstra</small></button>
+        </div>
+        <div class="arrow">&#8595;</div>
+        <div class="row2">
+          <button class="file" data-f="6"><b>main.py</b><small>demo maze, terminal run</small></button>
+          <button class="file" data-f="7"><b>display.py</b><small>terminal printout</small></button>
+        </div>
+      </div>
+    </div>
+    <div class="card" aria-live="polite">
+      <h3 id="f-name" style="font-family:var(--mono)"></h3>
+      <div class="now" id="f-say"></div>
+      <ul id="f-fns"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="tests" hidden>
+  <div><h2>8 tests, all passed</h2><svg class="squiggle" viewBox="0 0 120 12"><path d="M2 8 C 20 2, 30 12, 50 6 S 85 2, 118 7"/></svg></div>
+  <div class="tests" id="tests"></div>
+  <div class="grid2">
+    <div class="boardwrap">
+      <div class="board" id="t-board"></div>
+      <div class="controls"><button class="btn go" id="t-run">Run this test</button></div>
+    </div>
+    <div class="card" aria-live="polite">
+      <h3 id="t-title"></h3>
+      <div id="t-what"></div>
+      <div class="ea">
+        <span class="label">Expected</span><span id="t-exp"></span>
+        <span class="label">Actual</span><span id="t-act" class="note">press Run this test</span>
+      </div>
+      <span id="t-pass"></span>
+    </div>
+  </div>
+</section>
+
+<section class="slide dark" data-id="thanks" hidden>
+  <div class="titlegrid">
+    <canvas class="show" id="outroCanvas" aria-label="The mouse runs to the cheese and eats it"></canvas>
+    <div class="thanks" id="thanks">
+      <h1>Thank you!</h1>
+      <p class="sub" style="font-size:1.2rem">Group 1: Cadatal, Picache, Reyes, Tuazon, Yulo</p>
+      <div class="btnrow"><button class="btn ghost" id="replay-outro">Play again</button></div>
+      <p class="note" style="color:#8f95a8;max-width:56ch">AI disclosure: we used AI to help design these slides and this website, review our code, and connect Dijkstra to our GUI. We tested and checked everything ourselves.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<nav class="nav" aria-label="Slides">
+  <button class="navbtn ghost" id="prev">Back</button>
+  <div class="dots" id="dots"></div>
+  <span class="count" id="count"></span>
+  <button class="navbtn" id="next">Next</button>
+</nav>
+
+<script>
+{
+const N=16;
+const LAYOUT=[
+"M.......#.......",".######.#.#####.",".#......#.#.....",".#.######.#.###.",".#.#......#.#...",".#.#.######.#.#.",".#.#.#......#.#.",".#.#.#.######.#.",
+".#...#.#.....#..",".#####.#.#####.#","......#.#.....#.",".####.#.#.#####.",".#....#...#.....",".#.#########.##.",".#...........#.C",".#######.#####.."];
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const key=(r,c)=>r+","+c, unkey=k=>k.split(",").map(Number);
+function build(layout,extra){const g=layout.map(r=>r.split(""));(extra||[]).forEach(([r,c])=>{if(g[r][c]===".")g[r][c]="#";});return g;}
+function find(g,s){for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(g[r][c]===s)return[r,c];return null;}
+const open=(g,r,c)=>r>=0&&r<N&&c>=0&&c<N&&g[r][c]!=="#";
+const valid=(g,s,t)=>[s,t].every(x=>x&&open(g,x[0],x[1]));
+const BD=[[-1,0],[1,0],[0,-1],[0,1]];
+function trace(par,k){const p=[];while(k){p.push(k);k=par[k];}return p.reverse();}
+
+/* ===== the 3 algorithms: same steps and results as our Python files ===== */
+function runBFS(g){const s=find(g,"M"),t=find(g,"C");if(!valid(g,s,t))return{status:"invalid",path:[],visited:[],moves:0};
+  const q=[s],seen=new Set([key(...s)]),par={[key(...s)]:null},order=[key(...s)];
+  while(q.length){const cur=q.shift(),ck=key(...cur);
+    if(cur[0]===t[0]&&cur[1]===t[1]){const path=trace(par,ck);return{status:"found",path,visited:order,moves:path.length-1};}
+    for(const [dr,dc] of BD){const nb=[cur[0]+dr,cur[1]+dc],k=key(...nb);if(open(g,...nb)&&!seen.has(k)){seen.add(k);par[k]=ck;q.push(nb);order.push(k);}}}
+  return{status:"unreachable",path:[],visited:order,moves:0};}
+function popMin(Q){let bi=0;for(let i=1;i<Q.length;i++){const a=Q[i],b=Q[bi];if(a[0]<b[0]||(a[0]===b[0]&&(a[1]<b[1]||(a[1]===b[1]&&a[2]<b[2]))))bi=i;}return Q.splice(bi,1)[0];}
+function runDJ(g){const s=find(g,"M"),t=find(g,"C");if(!valid(g,s,t))return{status:"invalid",path:[],visited:[],moves:0};
+  const dist={[key(...s)]:0},par={[key(...s)]:null},Q=[[0,s[0],s[1]]],done=new Set(),order=[];
+  while(Q.length){const [cost,r,c]=popMin(Q),ck=key(r,c);if(done.has(ck))continue;done.add(ck);order.push(ck);
+    if(r===t[0]&&c===t[1]){const path=trace(par,ck);return{status:"found",path,visited:order,moves:path.length-1};}
+    for(const [dr,dc] of BD){const nr=r+dr,nc=c+dc,k=key(nr,nc);if(!open(g,nr,nc))continue;if(!(k in dist)||cost+1<dist[k]){dist[k]=cost+1;par[k]=ck;Q.push([cost+1,nr,nc]);}}}
+  return{status:"unreachable",path:[],visited:order,moves:0};}
+const H=[[-1,0],[0,1],[1,0],[0,-1]];
+function runWC(g){const s=find(g,"M"),t=find(g,"C");if(!valid(g,s,t))return{status:"invalid",path:[],visited:[],moves:0};
+  let p=s,h=1;const route=[key(...p)],seen=new Set(),max=N*N*4;
+  const done=st=>({status:st,path:route,visited:[...new Set(route)],moves:st==="found"?route.length-1:0});
+  for(let i=0;i<max;i++){if(p[0]===t[0]&&p[1]===t[1])return done("found");const st=key(...p)+"|"+h;if(seen.has(st))return done("loop_detected");seen.add(st);
+    for(const tn of [1,0,3,2]){const nh=(h+tn)%4,r=p[0]+H[nh][0],c=p[1]+H[nh][1];if(open(g,r,c)){p=[r,c];h=nh;break;}}route.push(key(...p));}
+  return done(p[0]===t[0]&&p[1]===t[1]?"found":"step_limit");}
+const RUN={bfs:runBFS,wall_crawl:runWC,dijkstra:runDJ};
+const NAMES={bfs:"BFS",wall_crawl:"Wall Crawl",dijkstra:"Dijkstra"};
+const EXPLORING=["bfs","dijkstra"];
+
+/* ===== the app's mouse and cheese, same shapes as gui.py ===== */
+function drawMouse(ctx,cx,cy,s,dir){const k=s/38;ctx.fillStyle="#808696";ctx.beginPath();ctx.arc(cx,cy,13*k,0,7);ctx.fill();
+  const ex=dir===3?-5:5;ctx.fillStyle="#14141a";ctx.beginPath();ctx.arc(cx+ex*k,cy-3*k,2*k,0,7);ctx.fill();}
+function drawCheese(ctx,x,y,w,h,scale){scale=scale??1;ctx.save();ctx.translate(x+w/2,y+h/2);ctx.scale(scale,scale);ctx.translate(-(x+w/2),-(y+h/2));
+  const k=w/36;ctx.beginPath();ctx.moveTo(x+5*k,y+h-8*k);ctx.lineTo(x+w-5*k,y+h-8*k);ctx.lineTo(x+w-5*k,y+11*k);ctx.lineTo(x+5*k,y+19*k);ctx.closePath();
+  ctx.fillStyle="#facc15";ctx.fill();ctx.lineWidth=2*k;ctx.strokeStyle="#d6a608";ctx.stroke();ctx.restore();}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);}
+function fitCanvas(cv,w,h){const d=Math.min(2,devicePixelRatio||1);cv.width=Math.max(1,Math.round(w*d));cv.height=Math.max(1,Math.round(h*d));const ctx=cv.getContext("2d");ctx.setTransform(d,0,0,d,0,0);return ctx;}
+
+/* ===== the maze film: intro, title loop, outro ===== */
+const demoG=build(LAYOUT),demoRes=runBFS(demoG);
+const wallCells=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(demoG[r][c]==="#")wallCells.push([r,c]);
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const wallOrder=wallCells.map(w=>[w,rnd()]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+const ease=t=>t<=0?0:t>=1?1:1-(1-t)**3;
+const [CR0,CC0]=find(demoG,"C");
+function film(cv,opts){
+  const T={build:opts.build??1100,ripple:opts.ripple??1300,path:opts.path??700,run:opts.run??1700,eat:opts.eat?1300:0,hold:opts.hold??1600};
+  const end=T.build+T.ripple+T.path+T.run+T.eat,total=end+T.hold;let raf=0,t0=0,fired=false,doneFired=false,titled=false,ctx,S,W,Hh;
+  const crumbs=[];
+  function size(){const b=cv.getBoundingClientRect();W=b.width;Hh=b.height;S=Math.min(W,Hh);ctx=fitCanvas(cv,W,Hh);}
+  function frame(now){if(!t0)t0=now;let t=now-t0;if(RM)t=end;
+    if(t>total){if(opts.loop){t0=now;t=0;crumbs.length=0;fired=false;}else t=total;}
+    const pad=S*.03,cell=(S-2*pad)/N,ox=(W-S)/2+pad,oy=(Hh-S)/2+pad;ctx.clearRect(0,0,W,Hh);
+    ctx.fillStyle="#dedbd3";rr(ctx,ox-3,oy-3,cell*N+6,cell*N+6,8);ctx.fill();
+    const tr=t-T.build,tp=tr-T.ripple,tm=tp-T.path,te=tm-T.run;
+    const vis=new Map();demoRes.visited.forEach((k,i)=>{const at=i/demoRes.visited.length*T.ripple;if(tr>at)vis.set(k,ease((tr-at)/250));});
+    const pth=new Map();demoRes.path.forEach((k,i)=>{const at=i/demoRes.path.length*T.path;if(tp>at)pth.set(k,ease((tp-at)/200));});
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){const x=ox+c*cell,y=oy+r*cell,k=key(r,c);ctx.fillStyle="#fff";rr(ctx,x+1,y+1,cell-2,cell-2,cell*.12);ctx.fill();
+      if(vis.has(k)){ctx.fillStyle="rgba(175,212,242,"+vis.get(k)+")";rr(ctx,x+1,y+1,cell-2,cell-2,cell*.12);ctx.fill();}
+      if(pth.has(k)){const m=(1-pth.get(k))*cell*.4;ctx.fillStyle="#5cc084";rr(ctx,x+1+m,y+1+m,cell-2-2*m,cell-2-2*m,cell*.12);ctx.fill();}}
+    wallOrder.forEach(([r,c],i)=>{const at=i/wallOrder.length*T.build,e=T.build===0?1:ease((t-at)/300);if(e<=0)return;
+      const x=ox+c*cell,y=oy+r*cell,m=(1-e)*cell*.5;ctx.fillStyle="#3e4254";rr(ctx,x+1+m,y+1+m,cell-2-2*m,cell-2-2*m,cell*.12);ctx.fill();});
+    let cs=1;
+    if(opts.eat&&te>0){cs=Math.max(0,1-te/(T.eat*.6));
+      if(!fired){fired=true;for(let i=0;i<28;i++)crumbs.push({x:ox+(CC0+.5)*cell,y:oy+(CR0+.5)*cell,vx:(rnd()-.5)*5,vy:-rnd()*5-1,life:1,s:2+rnd()*4});}}
+    if(cs>0)drawCheese(ctx,ox+CC0*cell+1,oy+CR0*cell+1,cell-2,cell-2,cs);
+    const P=demoRes.path.map(unkey);let pos=P[0],dir=1;
+    if(tm>0){const f=Math.min(1,tm/T.run)*(P.length-1),i=Math.floor(f),fr=f-i,a=P[i],b=P[Math.min(i+1,P.length-1)];pos=[a[0]+(b[0]-a[0])*fr,a[1]+(b[1]-a[1])*fr];if(b[1]<a[1])dir=3;}
+    const bob=tm>0&&tm<T.run?Math.sin(tm/40)*cell*.05:0;
+    drawMouse(ctx,ox+(pos[1]+.5)*cell,oy+(pos[0]+.5)*cell+bob,cell,dir);
+    crumbs.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.life-=.016;if(p.life>0){ctx.globalAlpha=p.life;ctx.fillStyle="#facc15";ctx.fillRect(p.x,p.y,p.s,p.s);ctx.globalAlpha=1;}});
+    if(opts.onTitle&&!titled&&t>T.build+T.ripple+T.path*.5){titled=true;opts.onTitle();}
+    if(opts.onDone&&!doneFired&&t>=end){doneFired=true;opts.onDone();}
+    raf=requestAnimationFrame(frame);}
+  return{start(){cancelAnimationFrame(raf);size();t0=0;crumbs.length=0;fired=false;doneFired=false;titled=false;raf=requestAnimationFrame(frame);},stop(){cancelAnimationFrame(raf);}};
+}
+
+/* ===== step-by-step frames ===== */
+function bfsFrames(g){const s=find(g,"M"),t=find(g,"C"),F=[];const q=[s],seen=new Set([key(...s)]),par={[key(...s)]:null},dist={[key(...s)]:0};
+  F.push({say:"The mouse starts here and joins the waiting line.",q:q.slice(),seen:new Set(seen),cur:null,path:[],ph:0});
+  while(q.length){const cur=q.shift(),ck=key(...cur);
+    if(cur[0]===t[0]&&cur[1]===t[1]){const path=trace(par,ck);F.push({say:"Found the cheese! Tracing back gives <b>"+(path.length-1)+" moves</b>, the shortest possible.",q:q.slice(),seen:new Set(seen),cur,path,ph:3});return F;}
+    let n=0;for(const [dr,dc] of BD){const nb=[cur[0]+dr,cur[1]+dc],k=key(...nb);if(open(g,...nb)&&!seen.has(k)){seen.add(k);par[k]=ck;dist[k]=dist[ck]+1;q.push(nb);n++;}}
+    F.push({say:"Checking squares <b>"+dist[ck]+" step"+(dist[ck]===1?"":"s")+"</b> from the mouse. "+(n?"Added "+n+" new square"+(n>1?"s":"")+" to the line.":"Dead end here."),q:q.slice(),seen:new Set(seen),cur,path:[],ph:n?2:1});}
+  return F;}
+function djFrames(g){const s=find(g,"M"),t=find(g,"C"),F=[];const dist={[key(...s)]:0},par={[key(...s)]:null},Q=[[0,s[0],s[1]]],done=new Set();
+  const qc=()=>[...new Set(Q.filter(e=>!done.has(key(e[1],e[2]))).map(e=>key(e[1],e[2])))].map(unkey);
+  F.push({say:"The mouse starts with cost <b>0</b> in the priority queue.",q:qc(),seen:new Set(),cur:null,path:[],ph:0});
+  while(Q.length){const [cost,r,c]=popMin(Q),ck=key(r,c);if(done.has(ck))continue;done.add(ck);
+    if(r===t[0]&&c===t[1]){const path=trace(par,ck);F.push({say:"The cheapest square left is the cheese, at cost <b>"+cost+"</b>. Tracing back gives <b>"+(path.length-1)+" moves</b>.",q:qc(),seen:new Set(done),cur:[r,c],path,ph:3});return F;}
+    let n=0;for(const [dr,dc] of BD){const nr=r+dr,nc=c+dc,k=key(nr,nc);if(!open(g,nr,nc))continue;if(!(k in dist)||cost+1<dist[k]){dist[k]=cost+1;par[k]=ck;Q.push([cost+1,nr,nc]);n++;}}
+    F.push({say:"Took ("+r+","+c+") with cost <b>"+cost+"</b>. "+(n?"Saved "+n+" neighbor"+(n>1?"s":"")+" at cost <b>"+(cost+1)+"</b>.":"Nothing cheaper next to it."),q:qc(),seen:new Set(done),cur:[r,c],path:[],ph:n?2:1});}
+  return F;}
+const TW={1:"right",0:"straight",3:"left",2:"turn back"};
+function crawlFrames(g){const s=find(g,"M"),t=find(g,"C"),F=[];let p=s,h=1;const trail=[key(...p)],seen=new Set(),max=N*N*4;
+  F.push({say:"The mouse starts facing <b>right</b>.",pos:p,h,trail:trail.slice(),ph:0});
+  for(let i=0;i<max;i++){
+    if(p[0]===t[0]&&p[1]===t[1]){const f=F[F.length-1];f.ph=3;f.say="Found the cheese! It took <b>"+(trail.length-1)+" moves</b>.";return F;}
+    const st=key(...p)+"|"+h;if(seen.has(st)){F.push({say:"Same square, same direction as before. It's going in circles, so it stops: <b>loop_detected</b>.",pos:p,h,trail:trail.slice(),ph:3});return F;}
+    seen.add(st);const blocked=[];let used=null;
+    for(const tn of [1,0,3,2]){const nh=(h+tn)%4,r=p[0]+H[nh][0],c=p[1]+H[nh][1];if(open(g,r,c)){used=tn;p=[r,c];h=nh;break;}blocked.push(TW[tn]);}
+    trail.push(key(...p));
+    F.push({say:(blocked.length?blocked.map(b=>b[0].toUpperCase()+b.slice(1)).join(", ")+": wall. ":"")+"Goes <b>"+TW[used]+"</b>.",pos:p,h,trail:trail.slice(),ph:used===1?2:1});}
+  return F;}
+
+/* ===== DOM boards ===== */
+const ROT=["rotate(-90deg)","none","rotate(90deg)","scaleX(-1)"];
+function makeBoard(el){const cells=[];el.innerHTML="";for(let i=0;i<N*N;i++){const d=document.createElement("div");d.className="c";d.style.setProperty("--i",(i%N)+Math.floor(i/N));el.appendChild(d);cells.push(d);}return cells;}
+function paintBase(cells,g){for(let r=0;r<N;r++)for(let c=0;c<N;c++){const d=cells[r*N+c],v=g[r][c];d.className="c"+(v==="#"?" w":"");d.innerHTML=v==="M"?'<span class="rat"></span>':v==="C"?'<span class="cheese"></span>':"";}}
+function paintSearch(cells,g,f){paintBase(cells,g);const qs=new Set(f.q.map(p=>key(...p))),ps=new Set(f.path);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const k=key(r,c),d=cells[r*N+c];if(g[r][c]==="#")continue;
+    if(g[r][c]==="."){if(ps.has(k))d.classList.add("p");else if(qs.has(k))d.classList.add("q");else if(f.seen.has(k))d.classList.add("seen");}
+    if(f.cur&&k===key(...f.cur))d.classList.add("cur");}}
+function paintCrawl(cells,g,f){paintBase(cells,g);const ts=new Set(f.trail);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const k=key(r,c),d=cells[r*N+c];if(g[r][c]==="."&&ts.has(k))d.classList.add("trail");if(g[r][c]==="M"&&ts.size>1){d.classList.add("trail");d.innerHTML="";}}
+  if(f.pos){const d=cells[f.pos[0]*N+f.pos[1]];d.classList.remove("trail");d.innerHTML='<span class="rat" style="transform:'+ROT[f.h]+'"></span>';}}
+function paintResult(cells,g,res,mode,shown,pathI){paintBase(cells,g);const path=res.path,ex=EXPLORING.includes(mode);
+  const vis=new Set(ex?res.visited.slice(0,shown):path.slice(0,pathI+1)),ps=new Set(ex&&res.status==="found"&&pathI>=0?path.slice(0,pathI+1):[]);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const k=key(r,c),d=cells[r*N+c],v=g[r][c];if(v==="#"||v==="C")continue;
+    if(ps.has(k))d.classList.add("p");else if(vis.has(k))d.classList.add(ex?"vis":"trail");if(v==="M"&&pathI>0)d.innerHTML="";}
+  if(pathI>0&&path.length){const [r,c]=unkey(path[Math.min(pathI,path.length-1)]);cells[r*N+c].innerHTML='<span class="rat"></span>';}}
+paintBase(makeBoard(document.getElementById("plain")),build(LAYOUT));
+
+function stepper(p,getGrid,framesFn,paint,speed){
+  const cells=makeBoard(document.getElementById(p+"-board"));let g=getGrid(),F=framesFn(g),i=0,timer=null;
+  const $=id=>document.getElementById(p+"-"+id),lis=[...$("steps").children];
+  function render(){const f=F[i];paint(cells,g,f);$("say").innerHTML=f.say;lis.forEach((li,j)=>li.classList.toggle("on",j===f.ph));$("step").disabled=i===F.length-1;}
+  function stop(){if(timer){clearInterval(timer);timer=null;}$("play").textContent=i===F.length-1?"Play again":"Play";}
+  $("step").onclick=()=>{stop();if(i<F.length-1){i++;render();}};
+  $("restart").onclick=()=>{stop();i=0;render();stop();};
+  $("play").onclick=()=>{if(timer){stop();return;}if(i>=F.length-1)i=0;$("play").textContent="Pause";timer=setInterval(()=>{if(i<F.length-1){i++;render();}if(i>=F.length-1)stop();},speed);};
+  render();return{stop,reload(ng){stop();g=ng;F=framesFn(g);i=0;render();stop();}};}
+const bS=stepper("b",()=>build(LAYOUT),bfsFrames,paintSearch,110);
+const wS=stepper("w",()=>build(LAYOUT),crawlFrames,paintCrawl,170);
+const kS=stepper("k",()=>build(LAYOUT),djFrames,paintSearch,110);
+const openL=Array.from({length:N},(_,r)=>Array.from({length:N},(_,c)=>r===0&&c===0?"M":r===8&&c===8?"C":".").join(""));
+document.getElementById("w-maze").onclick=e=>{const b=e.currentTarget,on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);b.textContent=on?"Back to our maze":"Show the loop";wS.reload(build(on?openL:LAYOUT));};
+
+/* team */
+const TEAM=[["Cadatal","Shaira Nicole","#4f6ee6"],["Picache","Lorenzo Joaquin","#2ea064"],["Reyes","Paolo Enrico","#e8590c"],["Tuazon","Alexandra","#3e4254"],["Yulo","Marjorie Ann","#d6a608"]];
+document.getElementById("team").innerHTML=TEAM.map(([l,f,c])=>'<div class="member"><span class="avatar" style="background:'+c+'">'+l[0]+'</span><b>'+l+'</b><span>'+f+'</span></div>').join("");
+
+/* compare */
+const CRS={};["bfs","wall_crawl","dijkstra"].forEach(m=>CRS[m]=RUN[m](build(LAYOUT)));
+const CCOL={bfs:"var(--blue)",wall_crawl:"var(--cheese-edge)",dijkstra:"var(--green)"};
+function bars(id,val){const max=Math.max(...Object.values(CRS).map(val));document.getElementById(id).innerHTML=Object.keys(CRS).map(m=>'<div class="brow"><span>'+NAMES[m]+'</span><div class="track"><div class="fill" data-w="'+(val(CRS[m])/max*100)+'" style="background:'+CCOL[m]+'"></div></div><span class="num">'+val(CRS[m])+'</span></div>').join("");}
+bars("c-moves",r=>r.moves);bars("c-expl",r=>r.visited.length);
+function growBars(){document.querySelectorAll(".fill").forEach(f=>{f.style.width="0";setTimeout(()=>f.style.width=f.dataset.w+"%",120);});}
+
+/* files */
+const FILES=[
+ ["gui.py","The app window. Draws the maze, handles clicks and buttons, and animates the search.",["build_buttons() / draw_button()","draw_grid()","apply_tool()","start_search()","update_animation()","handle_button()"]],
+ ["maze.py","Makes the grid and changes it: mouse, cheese, walls, random walls.",["create_maze()","place_mouse() / place_cheese()","add_obstacle() / remove_obstacle()","randomize_obstacles() / clear_maze()","validate_maze()"]],
+ ["controller.py","Checks the maze first, then runs the algorithm the user picked.",["run_search(grid, start, goal, mode)"]],
+ ["pathfinder.py","BFS: a queue, visited squares, and parents to trace the path.",["find_shortest_path()","trace_path()"]],
+ ["wall_crawl.py","The right-hand rule, plus the loop check.",["wall_crawl()","next_move()","is_loop()"]],
+ ["dijkstra.py","Dijkstra: a priority queue (heapq) that always takes the cheapest square.",["dijkstra()","trace_path()"]],
+ ["main.py","Holds the demo maze (LAYOUT). Can also run everything in the terminal.",["build_demo_maze()","main()"]],
+ ["display.py","Prints the maze and results in the terminal.",["display_maze()","show_shortest_path()","update_result()"]]];
+let fi=0;
+function drawFile(){const [n,s,fns]=FILES[fi];document.querySelectorAll(".file").forEach(b=>b.classList.toggle("on",+b.dataset.f===fi));
+  document.getElementById("f-name").textContent=n;document.getElementById("f-say").textContent=s;
+  document.getElementById("f-fns").innerHTML=fns.map(x=>"<li><code>"+x+"</code></li>").join("");}
+document.querySelectorAll(".file").forEach(b=>b.onclick=()=>{fi=+b.dataset.f;drawFile();});drawFile();
+
+/* tests */
+function animate(cells,g,mode,res,onDone){const ex=EXPLORING.includes(mode);let shown=0,pathI=ex?-1:0;
+  const vStep=Math.max(2,Math.ceil(res.visited.length/60)),pStep=Math.max(1,Math.ceil(res.path.length/45));
+  const id=setInterval(()=>{
+    if(ex&&shown<res.visited.length)shown=Math.min(res.visited.length,shown+vStep);
+    else if(res.status==="found"||!ex){if(pathI<res.path.length-1)pathI=Math.min(res.path.length-1,pathI+pStep);else{clearInterval(id);paintResult(cells,g,res,mode,shown,pathI);onDone();return;}}
+    else{clearInterval(id);paintResult(cells,g,res,mode,shown,pathI);onDone();return;}
+    paintResult(cells,g,res,mode,shown,pathI);},35);
+  return()=>clearInterval(id);}
+const besideL=LAYOUT.map((r,i)=>i===0?"MC"+r.slice(2):i===14?r.slice(0,15)+".":r);
+const noCheese=LAYOUT.map((r,i)=>i===14?r.slice(0,15)+".":r);
+const walled=[[13,15],[14,14],[15,15]];
+const TESTS=[
+ {t:"Test 1",type:"Normal",what:"BFS on our demo maze",g:()=>build(LAYOUT),alg:"bfs",exp:"found, 39 moves"},
+ {t:"Test 2",type:"Normal",what:"Wall Crawl on the demo maze",g:()=>build(LAYOUT),alg:"wall_crawl",exp:"found, 51 moves"},
+ {t:"Test 3",type:"Normal",what:"Dijkstra on the demo maze",g:()=>build(LAYOUT),alg:"dijkstra",exp:"found, 39 moves"},
+ {t:"Test 4",type:"Normal",what:"BFS, cheese walled in",g:()=>build(LAYOUT,walled),alg:"bfs",exp:"unreachable"},
+ {t:"Test 5",type:"Normal",what:"Dijkstra, cheese walled in",g:()=>build(LAYOUT,walled),alg:"dijkstra",exp:"unreachable"},
+ {t:"Test 6",type:"Boundary",what:"Cheese right beside the mouse",g:()=>build(besideL),alg:"dijkstra",exp:"found, 1 move"},
+ {t:"Test 7",type:"Invalid input",what:"Find Path with no cheese",g:()=>build(noCheese),alg:"bfs",exp:"invalid"},
+ {t:"Test 8",type:"Limitation",what:"Wall Crawl, cheese in open space",g:()=>build(openL),alg:"wall_crawl",exp:"loop_detected"}];
+const tCells=makeBoard(document.getElementById("t-board"));let ti=0,tStop=null;const testsEl=document.getElementById("tests");
+TESTS.forEach((x,i)=>{const b=document.createElement("button");b.className="test";b.innerHTML='<span class="t">'+x.t+'</span><span class="k">'+x.type+'</span><span>'+x.what+'</span>';b.onclick=()=>pickTest(i);testsEl.appendChild(b);});
+function pickTest(i){if(tStop){tStop();tStop=null;}ti=i;const x=TESTS[i];testsEl.querySelectorAll(".test").forEach((b,j)=>b.classList.toggle("on",j===i));paintBase(tCells,x.g());
+  document.getElementById("t-title").textContent=x.t+", "+x.type.toLowerCase();document.getElementById("t-what").textContent=x.what+" ("+NAMES[x.alg]+")";
+  document.getElementById("t-exp").textContent=x.exp;const a=document.getElementById("t-act");a.textContent="press Run this test";a.className="note";document.getElementById("t-pass").innerHTML="";}
+document.getElementById("t-run").onclick=()=>{if(tStop)tStop();const x=TESTS[ti],g=x.g(),res=RUN[x.alg](g);
+  const fin=()=>{tStop=null;const act=res.status==="found"?"found, "+res.moves+(res.moves===1?" move":" moves"):res.status;const a=document.getElementById("t-act");a.textContent=act;a.className="";
+    document.getElementById("t-pass").innerHTML=act===x.exp?'<span class="pass">PASS</span>':'<span class="pass" style="background:var(--bad)">FAIL</span>';};
+  if(res.status==="invalid"){paintBase(tCells,g);fin();return;}tStop=animate(tCells,g,x.alg,res,fin);};
+pickTest(0);
+
+/* ===== the app: a line-by-line port of gui.py onto a 900 x 700 canvas ===== */
+const APP=(function(){
+  const cv=document.getElementById("app");let ctx=null;
+  const CELL=38,MARGIN=20,SIZE=16,GRID_PX=SIZE*CELL,PANEL_X=MARGIN+GRID_PX+MARGIN,PANEL_W=232;
+  const C={BG:"rgb(245,243,238)",GRID_LINE:"rgb(222,219,211)",EMPTY:"rgb(255,255,255)",WALL:"rgb(62,66,84)",PANEL_BG:"rgb(255,255,255)",ACCENT:[79,110,230],PRIMARY:[46,160,100],BTN:[233,234,240],TEXT:"rgb(40,44,56)",MUTED:"rgb(120,125,140)",WHITE:"rgb(255,255,255)",VISITED:"rgb(175,212,242)",PATH:"rgb(92,192,132)"};
+  const VISIT_MS=25,PATH_MS=60,STATUS=[MARGIN,MARGIN+GRID_PX+12,GRID_PX,40];
+  const ALGORITHMS=["bfs","wall_crawl","dijkstra"];
+  const F=px=>"bold "+px+"px 'Segoe UI','Nunito Sans',system-ui,sans-serif";
+  const fonts={title:F(20),body:F(16),small:F(13)};
+  let grid=build(LAYOUT),dragging=false,lastCell=null,mouse=[-1,-1],running=false,raf=0;
+  const state={tool:"wall",algo:"bfs",anim:null,message:"Pick a tool, click the grid, then press Find Path."};
+  const half=Math.floor((PANEL_W-12)/2),x=PANEL_X;
+  const buttons=[
+    {key:"tool_wall",label:"Wall",style:"tool",r:[x,104,half,36]},{key:"tool_mouse",label:"Mouse",style:"tool",r:[x+half+12,104,half,36]},
+    {key:"tool_cheese",label:"Cheese",style:"tool",r:[x,148,half,36]},{key:"tool_erase",label:"Erase",style:"tool",r:[x+half+12,148,half,36]},
+    {key:"randomize",label:"Randomize Walls",style:"normal",r:[x,224,PANEL_W,36]},{key:"clear",label:"Clear Walls",style:"normal",r:[x,268,PANEL_W,36]},
+    {key:"algo",label:"Algorithm: BFS",style:"normal",r:[x,344,PANEL_W,36]},{key:"run",label:"Find Path",style:"primary",r:[x,420,PANEL_W,44]},
+    {key:"reset",label:"Reset Search",style:"normal",r:[x,472,PANEL_W,36]}];
+  const inside=(r,p)=>p[0]>=r[0]&&p[0]<r[0]+r[2]&&p[1]>=r[1]&&p[1]<r[1]+r[3];
+  const rgb=a=>"rgb("+a.join(",")+")",lighten=a=>a.map(v=>Math.min(255,v+18));
+  function drawButton(b){let bg,tc=C.TEXT;
+    if(b.style==="primary"){bg=C.PRIMARY;tc=C.WHITE;}else if(b.style==="tool"&&b.key==="tool_"+state.tool){bg=C.ACCENT;tc=C.WHITE;}else bg=C.BTN;
+    if(inside(b.r,mouse))bg=lighten(bg);const text=b.key==="algo"?"Algorithm: "+NAMES[state.algo]:b.label;
+    ctx.fillStyle=rgb(bg);rr(ctx,...b.r,8);ctx.fill();ctx.fillStyle=tc;ctx.font=fonts.body;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,b.r[0]+b.r[2]/2,b.r[1]+b.r[3]/2+1);}
+  function drawPanel(){ctx.fillStyle=C.PANEL_BG;rr(ctx,PANEL_X-12,MARGIN-8,PANEL_W+24,700-2*MARGIN+16,12);ctx.fill();
+    ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=C.TEXT;ctx.font=fonts.title;ctx.fillText("Shortest Pathfinder",PANEL_X,24);
+    ctx.fillStyle=C.MUTED;ctx.font=fonts.small;ctx.fillText("Mouse and Cheese",PANEL_X,54);
+    [["TOOLS",82],["MAZE",202],["ALGORITHM",322],["RUN",398]].forEach(([l,y])=>ctx.fillText(l,PANEL_X,y));
+    buttons.forEach(drawButton);}
+  function drawStatus(){ctx.fillStyle=C.PANEL_BG;rr(ctx,...STATUS,10);ctx.fill();ctx.fillStyle=C.TEXT;ctx.font=fonts.body;ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText(state.message,STATUS[0]+14,STATUS[1]+STATUS[3]/2+1);}
+  function drawGrid(){const anim=state.anim;let visited=new Set(),pathSet=new Set(),mc=find(grid,"M");
+    if(anim){const res=anim.result,path=res.path;
+      if(EXPLORING.includes(res.mode)){visited=new Set(res.visited.slice(0,anim.shown));if((anim.phase==="path"||anim.phase==="done")&&res.status==="found")pathSet=new Set(path.slice(0,anim.path_i+1));}
+      else visited=new Set(path.slice(0,anim.path_i+1));
+      if((anim.phase==="path"||anim.phase==="done")&&path.length)mc=unkey(path[Math.min(anim.path_i,path.length-1)]);}
+    ctx.fillStyle=C.GRID_LINE;rr(ctx,MARGIN,MARGIN,GRID_PX,GRID_PX,6);ctx.fill();
+    for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const rx=MARGIN+c*CELL+1,ry=MARGIN+r*CELL+1,cur=grid[r][c],k=key(r,c);let col=C.EMPTY;
+      if(cur==="#")col=C.WALL;else if(cur!=="C"){if(pathSet.has(k))col=C.PATH;else if(visited.has(k))col=C.VISITED;}
+      ctx.fillStyle=col;rr(ctx,rx,ry,CELL-2,CELL-2,4);ctx.fill();if(cur==="C")drawCheese(ctx,rx,ry,CELL-2,CELL-2);}
+    if(mc){const rx=MARGIN+mc[1]*CELL+1,ry=MARGIN+mc[0]*CELL+1;drawMouse(ctx,rx+(CELL-2)/2,ry+(CELL-2)/2,CELL,1);}}
+  function cellAt(p){const c=Math.floor((p[0]-MARGIN)/CELL),r=Math.floor((p[1]-MARGIN)/CELL);return p[0]>=MARGIN&&p[1]>=MARGIN&&r>=0&&r<SIZE&&c>=0&&c<SIZE?[r,c]:null;}
+  function place(sym,r,c){const old=find(grid,sym);if(old)grid[old[0]][old[1]]=".";grid[r][c]=sym;}
+  function applyTool(r,c){const tool=state.tool,cur=grid[r][c];state.anim=null;
+    if(tool==="wall"&&cur===".")grid[r][c]="#";
+    else if(tool==="erase"){if(cur==="#"||cur==="M"||cur==="C")grid[r][c]=".";}
+    else if(tool==="mouse"&&cur!=="M"&&cur!=="C")place("M",r,c);
+    else if(tool==="cheese"&&cur!=="M"&&cur!=="C")place("C",r,c);}
+  function startSearch(now){const s=find(grid,"M"),t=find(grid,"C");
+    if(!s||!t){state.anim=null;state.message="Place both a mouse and a cheese first.";return;}
+    const res=RUN[state.algo](grid);res.mode=state.algo;
+    if(res.status==="invalid"){state.anim=null;state.message="Invalid maze: the mouse or cheese is blocked.";return;}
+    const phase=EXPLORING.includes(state.algo)?"visited":"path";
+    state.anim={result:res,phase,shown:0,path_i:0,last:now};state.message="Searching...";if(phase==="path"&&!res.path.length)finish();}
+  function finish(){const a=state.anim;a.phase="done";const res=a.result,ex=res.visited.length,s=res.status;
+    state.message=s==="found"?"Path found: "+res.moves+" moves, "+ex+" cells explored.":s==="unreachable"?"The cheese is unreachable.":s==="loop_detected"?"The mouse got stuck going in circles.":s==="step_limit"?"The mouse ran out of steps.":"Finished: "+s;}
+  function update(now){const a=state.anim;if(!a||a.phase==="done")return;const res=a.result;
+    if(a.phase==="visited"){if(now-a.last>=VISIT_MS){a.last=now;a.shown+=2;if(a.shown>=res.visited.length){a.shown=res.visited.length;if(res.status==="found"&&res.path.length)a.phase="path";else finish();}}}
+    else if(a.phase==="path"){if(now-a.last>=PATH_MS){a.last=now;const last=res.path.length-1;if(a.path_i<last){const step=Math.max(1,Math.floor(res.path.length/150));a.path_i=Math.min(a.path_i+step,last);}else finish();}}}
+  function handleButton(k,now){
+    if(k.startsWith("tool_"))state.tool=k.replace("tool_","");
+    else if(k==="randomize"){for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){if(grid[r][c]==="#")grid[r][c]=".";if(grid[r][c]==="."&&Math.random()<.25)grid[r][c]="#";}state.anim=null;state.message="Random walls added.";}
+    else if(k==="clear"){for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(grid[r][c]==="#")grid[r][c]=".";state.anim=null;state.message="All walls cleared.";}
+    else if(k==="algo"){state.algo=ALGORITHMS[(ALGORITHMS.indexOf(state.algo)+1)%ALGORITHMS.length];state.anim=null;state.message="Algorithm: "+NAMES[state.algo];}
+    else if(k==="run")startSearch(now);
+    else if(k==="reset"){state.anim=null;state.message="Search cleared.";}}
+  function toLocal(e){const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*900/b.width,(e.clientY-b.top)*700/b.height];}
+  cv.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const p=toLocal(e),now=performance.now();mouse=p;let clicked=false;
+    buttons.forEach(b=>{if(inside(b.r,p)){clicked=true;handleButton(b.key,now);}});
+    if(!clicked){const cell=cellAt(p);if(cell){dragging=true;lastCell=key(...cell);applyTool(...cell);try{cv.setPointerCapture(e.pointerId);}catch(_){}}}});
+  cv.addEventListener("pointermove",e=>{const p=toLocal(e);mouse=p;cv.style.cursor=(buttons.some(b=>inside(b.r,p))||cellAt(p))?"pointer":"default";
+    if(dragging&&(state.tool==="wall"||state.tool==="erase")){const cell=cellAt(p);if(cell&&key(...cell)!==lastCell){lastCell=key(...cell);applyTool(...cell);}}});
+  const up=()=>{dragging=false;lastCell=null;};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);cv.addEventListener("pointerleave",()=>{mouse=[-1,-1];});
+  function loop(now){update(now);ctx.fillStyle=C.BG;ctx.fillRect(0,0,900,700);drawGrid();drawPanel();drawStatus();if(running)raf=requestAnimationFrame(loop);}
+  function size(){const b=cv.getBoundingClientRect();const d=Math.min(2,devicePixelRatio||1)*Math.max(.5,(b.width||900)/900);cv.width=Math.round(900*d);cv.height=Math.round(700*d);ctx=cv.getContext("2d");ctx.setTransform(d,0,0,d,0,0);}
+  return{start(){if(running)return;running=true;size();raf=requestAnimationFrame(loop);},stop(){running=false;cancelAnimationFrame(raf);},resize(){if(running)size();},
+    demo(){grid=build(LAYOUT);state.anim=null;state.message="Pick a tool, click the grid, then press Find Path.";},state,run(){startSearch(performance.now());},cycle(){handleButton("algo",performance.now());}};
+})();
+window.__app=APP;
+document.getElementById("app-demo").onclick=()=>APP.demo();
+
+/* ===== intro, title, outro ===== */
+const intro=document.getElementById("intro");
+const introFilm=film(document.getElementById("introCanvas"),{onTitle:()=>intro.classList.add("titled"),hold:600000});
+const titleFilm=film(document.getElementById("titleCanvas"),{build:0,ripple:1000,path:600,run:2000,hold:1500,loop:true});
+const thanks=document.getElementById("thanks");
+const outroFilm=film(document.getElementById("outroCanvas"),{build:600,ripple:700,path:500,run:1500,eat:true,hold:600000,onDone:()=>thanks.classList.add("on")});
+
+/* ===== slide nav ===== */
+const slides=[...document.querySelectorAll(".slide")];let si=0;
+const dots=document.getElementById("dots");
+slides.forEach((s,i)=>{const d=document.createElement("button");d.className="dot";d.setAttribute("aria-label","Slide "+(i+1));d.onclick=()=>go(i);dots.appendChild(d);});
+function go(i){bS.stop();wS.stop();kS.stop();titleFilm.stop();outroFilm.stop();APP.stop();
+  si=Math.max(0,Math.min(slides.length-1,i));slides.forEach((s,j)=>s.hidden=j!==si);
+  [...dots.children].forEach((d,j)=>d.classList.toggle("on",j===si));
+  document.getElementById("count").textContent=(si+1)+" / "+slides.length;
+  document.getElementById("prev").disabled=si===0;document.getElementById("next").disabled=si===slides.length-1;
+  const id=slides[si].dataset.id;if(location.hash!=="#"+id)history.replaceState(null,"","#"+id);window.scrollTo(0,0);fit();
+  requestAnimationFrame(()=>{if(id==="start")titleFilm.start();if(id==="thanks"){thanks.classList.remove("on");outroFilm.start();}if(id==="app")APP.start();if(id==="compare")growBars();});}
+function fit(){const s=slides[si];s.style.zoom=1;const avail=s.classList.contains('dark')?s.clientHeight:innerHeight-60-28;const need=s.classList.contains('dark')?s.scrollHeight:s.scrollHeight;if(need>avail+1)s.style.zoom=Math.max(.45,avail/need);}
+function closeIntro(){intro.classList.add("gone");introFilm.stop();go(0);}
+function openIntro(){intro.classList.remove("gone","titled");requestAnimationFrame(()=>introFilm.start());}
+document.getElementById("skip").onclick=closeIntro;
+document.getElementById("enter").onclick=closeIntro;
+document.getElementById("replay-intro").onclick=openIntro;
+document.getElementById("replay-outro").onclick=()=>{thanks.classList.remove("on");outroFilm.start();};
+document.getElementById("prev").onclick=()=>go(si-1);
+document.getElementById("next").onclick=()=>go(si+1);
+document.addEventListener("keydown",e=>{if(!intro.classList.contains("gone")){if(e.key==="Enter"||e.key===" "||e.key==="Escape"){e.preventDefault();closeIntro();}return;}
+  if(e.key==="ArrowRight"||e.key==="PageDown")go(si+1);if(e.key==="ArrowLeft"||e.key==="PageUp")go(si-1);});
+addEventListener("resize",()=>{fit();APP.resize();const id=slides[si].dataset.id;if(id==="start")titleFilm.start();});
+function fromHash(){const h=location.hash.slice(1),i=slides.findIndex(s=>s.dataset.id===h);go(i>=0?i:0);}
+addEventListener("hashchange",fromHash);
+const h0=location.hash.slice(1);
+if(h0&&h0!=="start"){intro.classList.add("gone");fromHash();}else{fromHash();openIntro();}
+}
+</script>
+</body>
+</html>
